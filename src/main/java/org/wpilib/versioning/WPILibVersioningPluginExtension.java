@@ -14,6 +14,7 @@ public class WPILibVersioningPluginExtension {
     private final Property<String> version;
     private final Property<String> time;
     private boolean useAllTags = false;
+    private boolean useLegacyVersionFormat = false;
     private boolean buildServerMode = false;
     private boolean releaseMode = false;
     private List<String> matchGlobs = new ArrayList<>();
@@ -57,6 +58,14 @@ public class WPILibVersioningPluginExtension {
 
     public void setUseAllTags(boolean allTags) {
         useAllTags = allTags;
+    }
+
+    public boolean isUseLegacyVersionFormat() {
+        return useLegacyVersionFormat;
+    }
+
+    public void setUseLegacyVersionFormat(boolean useLegacyVersionFormat) {
+        this.useLegacyVersionFormat = useLegacyVersionFormat;
     }
 
     public void setMatchGlobs(List<String> globList) {
