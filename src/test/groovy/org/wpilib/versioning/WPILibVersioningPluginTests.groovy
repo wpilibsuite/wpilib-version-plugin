@@ -168,6 +168,50 @@ class WPILibVersioningPluginTests {
     }
 
     @Test
+    void 'Legacy format keeps three-part releases without a migration warning'() {
+        def output = tapSystemOut({
+            verifyProjectVersion('v2027.10.3', null, true, '2027.10.3', { project, git ->
+                project.wpilibVersioning.useLegacyVersionFormat = true
+            })
+        })
+        assertFalse(output.contains('Migration to the new tag format'))
+    }
+
+    @Test
+    void 'Legacy format preserves qualifiers on CI releases'() {
+        withEnvironmentVariable("CI", "true")
+                .and("GITHUB_REF", "refs/tags/v2027.1.0-beta-2")
+                .execute({ ->
+                    verifyProjectVersion('v2027.1.0', null, true, '2027.1.0-beta-2', { project, git ->
+                        project.wpilibVersioning.useLegacyVersionFormat = true
+                    })
+                })
+    }
+
+    @Test
+    void 'Legacy local builds insert 424242 after the year and keep development suffixes'() {
+        def (git, project) = createProjectInstanceWithGit()
+        def ext = project.wpilibVersioning
+        ext.useLegacyVersionFormat = true
+        ext.time.set('20160803132333')
+        git.tag.add(name: 'v2027.10.3-rc-1', annotate: true)
+        new File(project.rootDir, 'temp').createNewFile()
+        git.add(patterns: ['temp'])
+        git.commit(message: 'second commit')
+        new File(project.rootDir, 'temp1').createNewFile()
+
+        def sha = git.log().get(0).getAbbreviatedId()
+        assertEquals("2027.424242.10.3-rc-1-20160803132333-1-g${sha}-dirty".toString(), ext.version.get())
+    }
+
+    @Test
+    void 'Legacy format rejects new-format tags'() {
+        verifyProjectVersion('v2027.1-1.0', null, true, '', { project, git ->
+            project.wpilibVersioning.useLegacyVersionFormat = true
+        })
+    }
+
+    @Test
     void 'Retrieves Correct Version 2027_1-1_0 official'() {
         verifyProjectVersion('v2027.1-1.0', null, true, "2027.1-1.0")
     }

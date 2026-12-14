@@ -6,7 +6,7 @@ This Gradle plugin is responsible for generating a version number scheme we use 
 
 ## Version scheme
 
-Annotated git tags must use the WPILib form:
+The default format for annotated git tags is
 
 ```
 v<year>.<imageBreaking>-<WPILibBreaking>.<WPILibNonBreaking>
@@ -25,21 +25,35 @@ v2027.20-1.0       FTC kickoff release
 * `<year>` is a four-digit season year.
 * `<imageBreaking>` and `<WPILibBreaking>` start at `1` and indicate ABI incompatibility.
 * `<WPILibNonBreaking>` starts at `0`.
-* `alpha` / `beta` / `rc` qualifiers are no longer used.
+* This format does not use `alpha`, `beta`, or `rc` qualifiers.
 
 Release builds emit the tag without the leading `v`. Non-release builds also append
 `-<commits>-g<sha>` and `-dirty` when applicable. Local builds (when `buildServerMode` is `false`)
 insert `424242` after the hyphen following the image-breaking number and append a
 timestamp so they sort first, for example `2027.1-424242.1.0-20160803132333`.
 
+### Keeping the old format
+
+For projects that use `v<year>.<image>.<nonbreaking>` tags, enable the old format in `build.gradle`.
+
+```groovy
+wpilibVersioning {
+    useLegacyVersionFormat = true
+}
+```
+
+With this flag, a release build on a build server produces `2027.10.3` from `v2027.10.3` without a migration warning.
+The plugin preserves `alpha`, `beta`, and `rc` qualifiers. Local builds insert `424242` after
+the year, for example `2027.424242.10.3-20160803132333`. A new-format tag such as
+`v2027.10-1.0` produces an empty version in this mode.
+
 ### Migrating old tags
 
-Legacy tags in the old `YEAR.MAJOR.MINOR` form are still recognized. They are mapped to
+With `useLegacyVersionFormat` left at its default of `false`, old `YEAR.MAJOR.MINOR` tags are mapped to
 `YEAR.0-MAJOR.MINOR` (for example, `v2027.1.0` becomes `2027.0-1.0`) and the plugin prints a warning
 that migration to the new tag format is needed. Old `alpha` / `beta` / `rc` qualifiers are accepted
-but ignored during migration. Create a new-format tag as soon as possible; the mapped `0`
-image-breaking number exists only to let old tags keep working during the transition.
-This ensures that the first release with the new tag will be higher then the migrated tag.
+but ignored during migration. The `0` image-breaking number ensures the first new-format
+release for that year sorts above the migrated version.
 
 ## Building
 
@@ -83,19 +97,19 @@ plugins {
   // NOTE: Substitute latest-version with the latest published version
   id "org.wpilib.WPILibVersioningPlugin" version "latest-version"
 }
+```
 
 This plugin introduces the `wpilibVersioning` extension:
 
 ```gradle
 wpilibVersioning {
+    // Set to true to keep v<year>.<image>.<nonbreaking> tags in the old format.
+    useLegacyVersionFormat = false
+
     /*
-     * Generates the project version from the newest annotated git tag. Tags must be in the form
-     * v<year>.<imageBreaking>-<WPILibBreaking>.<WPILibNonBreaking>, for example v2027.1-1.0.
-     */
-    /*
-     * Set to true for CI/build-server builds. When false, 424242 is inserted after
-     * the hyphen following the image-breaking number so local artifacts resolve
-     * first, and non-release builds also append a timestamp.
+     * Set to true for CI/build-server builds. When false, the plugin inserts
+     * 424242 before the last two version numbers so local artifacts resolve
+     * first. Non-release local builds also append a timestamp.
      */
     buildServerMode = true
 

@@ -15,11 +15,9 @@ import java.util.regex.Pattern;
 public class GitVersionProvider implements WPILibVersionProvider {
     // A valid version string from git describe takes the form of
     // v2027.1-1.0-1-gbd478ea, where everything after v2027.1-1.0 is optional.
-    // The required version format is:
+    // The default version format is:
     // v<year>.<imageBreaking>-<WPILibBreaking>.<WPILibNonBreaking>
     // Breaking numbers start at 1 and nonbreaking numbers start at 0.
-    // Legacy YEAR.MAJOR.MINOR tags are migrated to YEAR.0-MAJOR.MINOR with a warning;
-    // any alpha/beta/rc qualifier is ignored.
 
     static final String year = "year";
     static final String imageBreaking = "imageBreaking";
@@ -46,8 +44,8 @@ public class GitVersionProvider implements WPILibVersionProvider {
         return commitsRegex;
     }
 
-    // Legacy WPILib tags use YEAR.MAJOR.MINOR. They are migrated to
-    // YEAR.0-MAJOR.MINOR so existing tags keep working until a new-format tag is created.
+    // Legacy tags use YEAR.IMAGE.NONBREAKING. By default they are migrated to
+    // YEAR.0-IMAGE.NONBREAKING. Legacy mode preserves the tag and its optional qualifier.
     static final String legacyMajor = "major";
     static final String legacyMinor = "minor";
     static final String legacyQualifier = "legacyQualifier";
@@ -71,6 +69,14 @@ public class GitVersionProvider implements WPILibVersionProvider {
 
     public static Pattern getVersionRegex() {
         return versionRegex;
+    }
+
+    private static Matcher matchTag(Pattern pattern, String tag) {
+        if (tag == null) {
+            return null;
+        }
+        Matcher match = pattern.matcher(tag);
+        return match.matches() ? match : null;
     }
 
     private File getGitDir(File currentDir) {
@@ -155,19 +161,11 @@ public class GitVersionProvider implements WPILibVersionProvider {
                 }
             }
 
-            Matcher match = null;
-            boolean isLegacy = false;
-            if (tag != null) {
-                match = versionRegex.matcher(tag);
-                if (!match.matches()) {
-                    Matcher legacyMatch = legacyVersionRegex.matcher(tag);
-                    if (legacyMatch.matches()) {
-                        match = legacyMatch;
-                        isLegacy = true;
-                    } else {
-                        match = null;
-                    }
-                }
+            boolean useLegacyFormat = extension.isUseLegacyVersionFormat();
+            Matcher match = matchTag(legacyVersionRegex, tag);
+            boolean isLegacyTag = match != null;
+            if (!isLegacyTag && !useLegacyFormat) {
+                match = matchTag(versionRegex, tag);
             }
 
             if (match == null) {
@@ -176,26 +174,22 @@ public class GitVersionProvider implements WPILibVersionProvider {
                 return "";
             }
 
-            String resolvedYear = match.group(year);
-            String resolvedImageBreaking = isLegacy ? "0" : match.group(imageBreaking);
-            String resolvedWPILibBreaking = isLegacy ? match.group(legacyMajor) : match.group(WPILibBreaking);
-            String resolvedWPILibNonBreaking = isLegacy ? match.group(legacyMinor) : match.group(WPILibNonBreaking);
-
-            StringBuilder versionBuilder = new StringBuilder();
-
-            versionBuilder.append(resolvedYear)
-                    .append('.').append(resolvedImageBreaking);
-
-            // If this is a local build, insert 424242 after the image-breaking separator.
-            // This means that locally built versions will always resolve first in the tree.
-            if (!extension.isBuildServerMode()) {
-                versionBuilder.append("-424242.");
-            } else {
-                versionBuilder.append('-');
+            StringBuilder versionBuilder = new StringBuilder(match.group(year)).append('.');
+            if (!useLegacyFormat) {
+                versionBuilder.append(isLegacyTag ? "0" : match.group(imageBreaking)).append('-');
             }
 
-            versionBuilder.append(resolvedWPILibBreaking)
-                    .append('.').append(resolvedWPILibNonBreaking);
+            // Insert 424242 before the last two numbers so local builds resolve first.
+            if (!extension.isBuildServerMode()) {
+                versionBuilder.append("424242.");
+            }
+
+            versionBuilder.append(match.group(isLegacyTag ? legacyMajor : WPILibBreaking))
+                    .append('.').append(match.group(isLegacyTag ? legacyMinor : WPILibNonBreaking));
+
+            if (useLegacyFormat && match.group(legacyQualifier) != null) {
+                versionBuilder.append('-').append(match.group(legacyQualifier));
+            }
 
             // For official builds, stop here. No date or repo status accounted for.
             // Otherwise, keep appending new version elements.
@@ -216,7 +210,7 @@ public class GitVersionProvider implements WPILibVersionProvider {
 
             String generatedVersion = versionBuilder.toString();
 
-            if (isLegacy) {
+            if (isLegacyTag && !useLegacyFormat) {
                 System.out.println("Warning: Tag " + tag + " uses the old YEAR.MAJOR.MINOR format. "
                         + "Migration to the new tag format "
                         + "v<year>.<imageBreaking>-<WPILibBreaking>.<WPILibNonBreaking> is needed. "
