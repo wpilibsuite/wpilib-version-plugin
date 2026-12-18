@@ -9,28 +9,31 @@ This Gradle plugin is responsible for generating a version number scheme we use 
 The default format for annotated git tags is
 
 ```
-v<year>.<imageBreaking>-<WPILibBreaking>.<WPILibNonBreaking>
+v<year>.<imageBreaking>-<WPILibBreaking>.<WPILibNonBreaking>[-<qualifier>]
 ```
 
 Examples:
 
 ```
-v2027.1-1.0        first beta WPILib release
-v2027.1-1.1        nonbreaking WPILib update
-v2027.1-2.0        breaking WPILib change against the same image
-v2027.10-1.0       FRC kickoff release 
+v2027.1-1.0-beta   first beta WPILib release
+v2027.1-1.0        first beta WPILib release (without optional beta qualifier)
+v2027.10-1.0       FRC kickoff release
+v2027.10-1.1       nonbreaking WPILib update
+v2027.10-2.0       breaking WPILib change against the same image
 v2027.20-1.0       FTC kickoff release
 ```
 
 * `<year>` is a four-digit season year.
 * `<imageBreaking>` and `<WPILibBreaking>` start at `1` and indicate ABI incompatibility.
 * `<WPILibNonBreaking>` starts at `0`.
-* This format does not use `alpha`, `beta`, or `rc` qualifiers.
+* `<qualifier>` is an optional unnumbered prerelease qualifier: lowercase `alpha`, `beta`, or
+  `rc` (for example, `v2027.1-1.0-beta`). The qualifier is only used to help users understand the provenance of the release. A version number should always be bumped when changing the qualifier. For example an rc that comes after `v2027.1-1.0-beta` with only non-breaking WPILib changes should be `v2027.1-1.1-rc`.
 
 Release builds emit the tag without the leading `v`. Non-release builds also append
-`-<commits>-g<sha>` and `-dirty` when applicable. Local builds (when `buildServerMode` is `false`)
-insert `424242` after the hyphen following the image-breaking number and append a
-timestamp so they sort first, for example `2027.1-424242.1.0-20160803132333`.
+`-<commits>-g<sha>` and `-dirty` when applicable. The qualifier, when present, appears immediately
+after the core version and before any timestamp, commit, or dirty suffix. Local builds (when
+`buildServerMode` is `false`) insert `424242` after the hyphen following the image-breaking number
+and append a timestamp so they sort first, for example `2027.1-424242.1.0-beta-20160803132333`.
 
 ### Keeping the old format
 
@@ -43,9 +46,10 @@ wpilibVersioning {
 ```
 
 With this flag, a release build on a build server produces `2027.10.3` from `v2027.10.3` without a migration warning.
-The plugin preserves `alpha`, `beta`, and `rc` qualifiers. Local builds insert `424242` after
-the year, for example `2027.424242.10.3-20160803132333`. A new-format tag such as
-`v2027.10-1.0` produces an empty version in this mode.
+The plugin preserves the legacy numbered `alpha`, `beta`, and `rc` qualifiers (for example,
+`-beta-2`). Local builds insert `424242` after the year, for example
+`2027.424242.10.3-20160803132333`. A new-format tag such as `v2027.10-1.0` produces an empty
+version in this mode.
 
 ### Migrating old tags
 
