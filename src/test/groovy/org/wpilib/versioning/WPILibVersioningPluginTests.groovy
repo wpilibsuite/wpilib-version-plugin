@@ -53,6 +53,10 @@ class WPILibVersioningPluginTests {
         verifyRegex('2027', '1', '2', '0')
         verifyRegex('2027', '1', '1', '0', 1, 'g01235647')
         verifyRegex('2027', '10', '1', '2', 1, 'g01235647')
+        verifyRegex('2027', '1', '1', '0', 0, null, 'alpha')
+        verifyRegex('2027', '1', '1', '0', 0, null, 'beta')
+        verifyRegex('2027', '10', '1', '0', 0, null, 'rc')
+        verifyRegex('2027', '1', '1', '0', 1, 'g01235647', 'beta')
     }
 
     @Test
@@ -68,7 +72,14 @@ class WPILibVersioningPluginTests {
         assertRegexDoesNotMatch('v20271.1-1.0')           // year must be four digits
         assertRegexDoesNotMatch('v2027.1-1')              // WPILib nonbreaking is required
         assertRegexDoesNotMatch('v2027.1.1.0')            // Python dot separator is not accepted
-        assertRegexDoesNotMatch('v2027.1-1.0-beta-1')     // legacy qualifiers are not accepted
+        assertRegexDoesNotMatch('v2027.1-1.0-beta-1')     // numbered qualifiers are not accepted in the new format
+        assertRegexDoesNotMatch('v2027.1-1.0-alpha-8')    // numbered qualifiers are not accepted in the new format
+        assertRegexDoesNotMatch('v2027.1-1.0-rc-1')       // numbered qualifiers are not accepted in the new format
+        assertRegexDoesNotMatch('v2027.1-1.0-beta1')      // qualifier number without separator is not accepted
+        assertRegexDoesNotMatch('v2027.1-1.0-gamma')      // only alpha, beta, or rc qualifiers are accepted
+        assertRegexDoesNotMatch('v2027.1-1.0-Alpha')      // qualifier must be lowercase
+        assertRegexDoesNotMatch('v2027.1-1.0-BETA')       // qualifier must be lowercase
+        assertRegexDoesNotMatch('v2027.1-1.0-beta-')      // trailing separator is not accepted
         assertRegexDoesNotMatch('v2027.1-1.0-dirty')      // unexpected suffix
         assertRegexDoesNotMatch('v2027.1-1.0-1-gABC')     // commit hash must be lowercase hex
         assertRegexDoesNotMatch('v2027.1')                // image-only form is not accepted
@@ -209,11 +220,82 @@ class WPILibVersioningPluginTests {
         verifyProjectVersion('v2027.1-1.0', null, true, '', { project, git ->
             project.wpilibVersioning.useLegacyVersionFormat = true
         })
+        verifyProjectVersion('v2027.1-1.0-beta', null, true, '', { project, git ->
+            project.wpilibVersioning.useLegacyVersionFormat = true
+        })
     }
 
     @Test
     void 'Retrieves Correct Version 2027_1-1_0 official'() {
         verifyProjectVersion('v2027.1-1.0', null, true, "2027.1-1.0")
+    }
+
+    @Test
+    void 'Retrieves Correct Version with alpha qualifier official'() {
+        verifyProjectVersion('v2027.1-1.0-alpha', null, true, "2027.1-1.0-alpha")
+    }
+
+    @Test
+    void 'Retrieves Correct Version with beta qualifier official'() {
+        verifyProjectVersion('v2027.1-1.0-beta', null, true, "2027.1-1.0-beta")
+    }
+
+    @Test
+    void 'Retrieves Correct Version with rc qualifier official'() {
+        verifyProjectVersion('v2027.10-1.0-rc', null, true, "2027.10-1.0-rc")
+    }
+
+    @Test
+    void 'Retrieves Correct Version with qualifier dev'() {
+        verifyProjectVersion('v2027.1-1.0-rc', null, false, '2027.1-1.0-rc')
+    }
+
+    @Test
+    void 'Retrieves Correct Version with qualifier dev dirty'() {
+        verifyProjectVersion('v2027.1-1.0-beta', null, false, "2027.1-1.0-beta-dirty",
+                { project, git ->
+                    new File(project.rootDir, "temp").createNewFile()
+                })
+    }
+
+    @Test
+    void 'Retrieves Correct Version with qualifier dev commits'() {
+        def ogit
+        verifyProjectVersion('v2027.1-1.0-beta', null, false, "2027.1-1.0-beta-1-g${-> ogit.log().get(0).getAbbreviatedId()}",
+                { project, git ->
+                    ogit = git
+                    new File(project.rootDir, "temp").createNewFile()
+                    git.add(patterns: ['temp'])
+                    git.commit(message: 'second commit')
+                })
+    }
+
+    @Test
+    void 'Local build with qualifier includes qualifier before timestamp'() {
+        verifyProjectVersion('v2027.1-1.0-beta', '20160803132333', false, '2027.1-424242.1.0-beta-20160803132333',
+                null, true)
+    }
+
+    @Test
+    void 'Local build with qualifier includes commits and dirty worktree'() {
+        def ogit
+        verifyProjectVersion('v2027.1-1.0-alpha', '20160803132333', false,
+                "2027.1-424242.1.0-alpha-20160803132333-1-g${-> ogit.log().get(0).getAbbreviatedId()}-dirty",
+                { project, git ->
+                    ogit = git
+                    new File(project.rootDir, "temp").createNewFile()
+                    git.add(patterns: ['temp'])
+                    git.commit(message: 'second commit')
+                    new File(project.rootDir, "temp1").createNewFile()
+                    git.add(patterns: ['temp1'])
+                }, true)
+    }
+
+    @Test
+    public void 'CI override preserves qualifier'() {
+        withEnvironmentVariable("CI", "true")
+                .and("GITHUB_REF", "refs/tags/v2027.1-1.0-beta")
+                .execute({ -> verifyProjectVersion('v2027.1-1.0', null, true, "2027.1-1.0-beta") })
     }
 
     @Test
@@ -482,11 +564,14 @@ class WPILibVersioningPluginTests {
     }
 
     static def verifyRegex(String year, String imageBreaking, String WPILibBreaking, String WPILibNonBreaking,
-                           int numCommits = 0, String hash = null) {
+                           int numCommits = 0, String hash = null, String qualifier = null) {
         def strBuilder = new StringBuilder()
         strBuilder.append('v').append(year).append('.').append(imageBreaking)
                 .append('-').append(WPILibBreaking).append('.').append(WPILibNonBreaking)
 
+        if (qualifier != null) {
+            strBuilder.append("-$qualifier")
+        }
         if (numCommits != 0 && hash != null) {
             strBuilder.append("-$numCommits-$hash")
         }
@@ -497,6 +582,7 @@ class WPILibVersioningPluginTests {
         assertEquals(imageBreaking, match.group(GitVersionProvider.imageBreaking))
         assertEquals(WPILibBreaking, match.group(GitVersionProvider.WPILibBreaking))
         assertEquals(WPILibNonBreaking, match.group(GitVersionProvider.WPILibNonBreaking))
+        assertEquals(qualifier, match.group(GitVersionProvider.qualifier))
         assertEquals(numCommits == 0 ? null : "$numCommits".toString(), match.group(GitVersionProvider.commits))
         assertEquals(hash, match.group(GitVersionProvider.sha))
     }

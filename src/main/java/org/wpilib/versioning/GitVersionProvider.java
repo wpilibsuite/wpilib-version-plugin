@@ -16,8 +16,10 @@ public class GitVersionProvider implements WPILibVersionProvider {
     // A valid version string from git describe takes the form of
     // v2027.1-1.0-1-gbd478ea, where everything after v2027.1-1.0 is optional.
     // The default version format is:
-    // v<year>.<imageBreaking>-<WPILibBreaking>.<WPILibNonBreaking>
-    // Breaking numbers start at 1 and nonbreaking numbers start at 0.
+    // v<year>.<imageBreaking>-<WPILibBreaking>.<WPILibNonBreaking>[-<qualifier>]
+    // Breaking numbers start at 1 and nonbreaking numbers start at 0. The
+    // optional qualifier is alpha, beta, or rc (without a number), e.g.
+    // v2027.1-1.0-beta.
 
     static final String year = "year";
     static final String imageBreaking = "imageBreaking";
@@ -31,6 +33,17 @@ public class GitVersionProvider implements WPILibVersionProvider {
 
     public static String getMainVersionRegex() {
         return mainVersionRegex;
+    }
+
+    // An optional prerelease qualifier may follow the main version, e.g.
+    // v2027.1-1.0-beta. Only lowercase alpha, beta, or rc without a number is
+    // accepted. The qualifier is carried through to the generated version
+    // verbatim; it is not used for version comparisons.
+    static final String qualifier = "qualifier";
+    private static final String qualifierRegex = "-(?<" + qualifier + ">(alpha|beta|rc))";
+
+    public static String getQualifierRegex() {
+        return qualifierRegex;
     }
 
     // This is the number of commits since the last annotated tag, and the commit
@@ -63,9 +76,9 @@ public class GitVersionProvider implements WPILibVersionProvider {
 
     // This is the final regex. The main version is the only required element.
     // A fully expanded version of the regex is copied below:
-    // ^v(?<year>[1-9][0-9]{3})\.(?<imageBreaking>[1-9][0-9]*)-(?<WPILibBreaking>[1-9][0-9]*)\.(?<WPILibNonBreaking>(?:0|[1-9][0-9]*))(-(?<commits>[0-9]+)-(?<sha>g[a-f0-9]+))?$
+    // ^v(?<year>[1-9][0-9]{3})\.(?<imageBreaking>[1-9][0-9]*)-(?<WPILibBreaking>[1-9][0-9]*)\.(?<WPILibNonBreaking>(?:0|[1-9][0-9]*))(-(?<qualifier>(alpha|beta|rc)))?(-(?<commits>[0-9]+)-(?<sha>g[a-f0-9]+))?$
     static final Pattern versionRegex = Pattern
-            .compile("^" + mainVersionRegex + "(" + commitsRegex + ")?$");
+            .compile("^" + mainVersionRegex + "(" + qualifierRegex + ")?" + "(" + commitsRegex + ")?$");
 
     public static Pattern getVersionRegex() {
         return versionRegex;
@@ -189,6 +202,8 @@ public class GitVersionProvider implements WPILibVersionProvider {
 
             if (useLegacyFormat && match.group(legacyQualifier) != null) {
                 versionBuilder.append('-').append(match.group(legacyQualifier));
+            } else if (!isLegacyTag && match.group(qualifier) != null) {
+                versionBuilder.append('-').append(match.group(qualifier));
             }
 
             // For official builds, stop here. No date or repo status accounted for.
@@ -213,7 +228,7 @@ public class GitVersionProvider implements WPILibVersionProvider {
             if (isLegacyTag && !useLegacyFormat) {
                 System.out.println("Warning: Tag " + tag + " uses the old YEAR.MAJOR.MINOR format. "
                         + "Migration to the new tag format "
-                        + "v<year>.<imageBreaking>-<WPILibBreaking>.<WPILibNonBreaking> is needed. "
+                        + "v<year>.<imageBreaking>-<WPILibBreaking>.<WPILibNonBreaking>[-<qualifier>] is needed. "
                         + "Generated version: " + generatedVersion);
             }
 

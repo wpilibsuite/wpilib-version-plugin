@@ -20,7 +20,7 @@ repositories {
     }
 }
 
-version = '2027.2.0'
+version = '2027.2.1'
 group = 'org.wpilib'
 
 gradlePlugin {
