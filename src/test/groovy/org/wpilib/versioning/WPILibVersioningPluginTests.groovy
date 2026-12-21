@@ -98,6 +98,9 @@ class WPILibVersioningPluginTests {
 
     @Test
     void 'Legacy Regex Works And Rejects Invalid Values'() {
+        verifyLegacyRegex('0', '1', '0')
+        verifyLegacyRegex('27', '1', '0')
+        verifyLegacyRegex('0027', '1', '0', 'beta-2')
         verifyLegacyRegex('2027', '1', '0')
         verifyLegacyRegex('2027', '0', '1')
         verifyLegacyRegex('2027', '10', '3')
@@ -108,7 +111,8 @@ class WPILibVersioningPluginTests {
         assertLegacyRegexDoesNotMatch('v2027.01.0')           // major cannot have leading zeros
         assertLegacyRegexDoesNotMatch('v2027.1.00')           // minor cannot have leading zeros
         assertLegacyRegexDoesNotMatch('v2027.1.0-gamma-1')     // only alpha/beta/rc qualifiers are accepted
-        assertLegacyRegexDoesNotMatch('v27.1.0')              // year must be four digits
+        assertLegacyRegexDoesNotMatch('v.1.0')                // first component is required
+        assertLegacyRegexDoesNotMatch('v2a.1.0')              // first component must be numeric
         assertLegacyRegexDoesNotMatch('2027.1.0')             // leading v is required
         assertLegacyRegexDoesNotMatch('v2027.1.0-1-gABC')     // commit hash must be lowercase hex
     }
@@ -122,6 +126,7 @@ class WPILibVersioningPluginTests {
 
     @Test
     void 'Legacy qualifier is ignored during migration'() {
+        verifyProjectVersion('v27.1.0-beta-2', null, true, '27.0-1.0')
         verifyProjectVersion('v2027.0.0-alpha-8', null, true, '2027.0-0.0')
         verifyProjectVersion('v2027.1.0-beta-2', null, true, '2027.0-1.0')
         verifyProjectVersion('v2027.1.0-rc-3', null, true, '2027.0-1.0')
@@ -186,6 +191,13 @@ class WPILibVersioningPluginTests {
             })
         })
         assertFalse(output.contains('Migration to the new tag format'))
+    }
+
+    @Test
+    void 'Legacy format preserves two-digit versions with and without a qualifier'() {
+        def useLegacy = { project, git -> project.wpilibVersioning.useLegacyVersionFormat = true }
+        verifyProjectVersion('v27.1.0', null, true, '27.1.0', useLegacy)
+        verifyProjectVersion('v27.1.0-beta-2', null, true, '27.1.0-beta-2', useLegacy)
     }
 
     @Test

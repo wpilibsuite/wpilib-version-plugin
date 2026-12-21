@@ -57,12 +57,13 @@ public class GitVersionProvider implements WPILibVersionProvider {
         return commitsRegex;
     }
 
-    // Legacy tags use YEAR.IMAGE.NONBREAKING. By default they are migrated to
-    // YEAR.0-IMAGE.NONBREAKING. Legacy mode preserves the tag and its optional qualifier.
+    // Legacy tags use YEAR.IMAGE.NONBREAKING, where YEAR can be any sequence of digits.
+    // The default format maps them to YEAR.0-IMAGE.NONBREAKING.
+    // Legacy mode preserves the tag and its optional qualifier.
     static final String legacyMajor = "major";
     static final String legacyMinor = "minor";
     static final String legacyQualifier = "legacyQualifier";
-    private static final String legacyMainVersionRegex = "v(?<" + year + ">[1-9][0-9]{3})"
+    private static final String legacyMainVersionRegex = "v(?<" + year + ">[0-9]+)"
             + "\\.(?<" + legacyMajor + ">(?:0|[1-9][0-9]*))"
             + "\\.(?<" + legacyMinor + ">(?:0|[1-9][0-9]*))";
     private static final String legacyQualifierRegex = "-(?<" + legacyQualifier + ">(alpha|beta|rc)-[0-9]+)";
