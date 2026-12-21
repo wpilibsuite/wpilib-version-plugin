@@ -45,9 +45,10 @@ wpilibVersioning {
 }
 ```
 
-With this flag, a release build on a build server produces `2027.10.3` from `v2027.10.3` without a migration warning.
-The plugin preserves the legacy numbered `alpha`, `beta`, and `rc` qualifiers (for example,
-`-beta-2`). Local builds insert `424242` after the year, for example
+In legacy tags, `<year>` can be one or more digits. With this flag, release builds on a build
+server preserve the first component and any numbered `alpha`, `beta`, or `rc` qualifier without
+a migration warning. For example, `v27.1.0-beta-2` produces `27.1.0-beta-2`.
+Local builds insert `424242` after the year, for example
 `2027.424242.10.3-20160803132333`. A new-format tag such as `v2027.10-1.0` produces an empty
 version in this mode.
 
@@ -56,7 +57,8 @@ version in this mode.
 With `useLegacyVersionFormat` left at its default of `false`, old `YEAR.MAJOR.MINOR` tags are mapped to
 `YEAR.0-MAJOR.MINOR` (for example, `v2027.1.0` becomes `2027.0-1.0`) and the plugin prints a warning
 that migration to the new tag format is needed. Old `alpha` / `beta` / `rc` qualifiers are accepted
-but ignored during migration. The `0` image-breaking number ensures the first new-format
+but ignored during migration. The first component stays unchanged, so `v27.1.0-beta-2` becomes
+`27.0-1.0`. The `0` image-breaking number ensures the first new-format
 release for that year sorts above the migrated version.
 
 ## Building
